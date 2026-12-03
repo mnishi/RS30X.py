@@ -20,7 +20,13 @@ class Logger:
 
     @classmethod
     def get_line(cls, depth=0):
-        frame = inspect.currentframe(depth + 1)
+        frame = inspect.currentframe()
+        for _ in range(depth + 1):
+            if frame is None:
+                return ("<unknown>", 0)
+            frame = frame.f_back
+        if frame is None:
+            return ("<unknown>", 0)
         filename = frame.f_code.co_filename
         if filename.find('/') >= 0:
             filename = filename.rsplit('/', 1)[1]
