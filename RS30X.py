@@ -3,7 +3,7 @@ import serial
 import array
 import struct
 import datetime
-import collections
+from collections.abc import Iterable
 import enum 
 import inspect
 
@@ -30,7 +30,7 @@ class Logger:
     def log(cls, level, message, *values):
         if cls.logging and cls.level.value >= level.value:
             line = cls.get_line(1)
-            print "%s:[%s]:%s:%d: %s" % (datetime.datetime.now(), level.name, line[0], line[1], message % values)
+            print("%s:[%s]:%s:%d: %s" % (datetime.datetime.now(), level.name, line[0], line[1], message % values))
 
     @classmethod
     def logging(cls, logging = True):
@@ -53,9 +53,9 @@ class RS30XController:
 
     def __send(self, array_obj):
         if self.ser is not None:
-            self.ser.flushOutput()
-            self.ser.flushInput()
-            self.ser.write(array_obj.tostring())
+            self.ser.reset_output_buffer()
+            self.ser.reset_input_buffer()
+            self.ser.write(array_obj.tobytes())
     
     def initMemMap(self, id):
         a = RS30XController.createShortPacketHeader(id)
@@ -107,7 +107,7 @@ class RS30XController:
         self.__send(a)
 
     def move(self, *args):
-        if isinstance(args[0], collections.Iterable) or isinstance(args[0], tuple):
+        if isinstance(args[0], Iterable) or isinstance(args[0], tuple):
             self.__moveLong(args[0])
         elif isinstance(args[0], RS30XParameter):
             self.__moveLong(args)
@@ -179,7 +179,7 @@ class RS30XController:
             Logger.log(Logger.ELogLevel.TRACE, "getStatus, reading...")
             p = self.ser.read(26)
         else:
-            p = "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a"
+            p = bytes(range(27))
         Logger.log(Logger.ELogLevel.TRACE, "getStatusReply, %s", array.array('B', p))        
         self.status[id] = p[7:25]
 

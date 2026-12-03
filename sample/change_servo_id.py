@@ -8,7 +8,7 @@ from RS30X import RS30XController
 id = 1
 
 if len(sys.argv) < 2:
-    print "usage: %s dest_id [ src_id ]\n" % os.path.basename(__file__)
+    print("usage: %s dest_id [ src_id ]\n" % os.path.basename(__file__))
     quit()
 elif len(sys.argv) == 3:
     id = int(sys.argv[2])
