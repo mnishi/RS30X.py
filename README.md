@@ -39,6 +39,27 @@ controller.torqueOff(servo_id)
 
 `move(id, position)` leaves the movement time unspecified. Use `torqueOn` before movement and `torqueOff` when finished as appropriate for your setup.
 
+## Logging
+
+The library logger defaults to `ERROR`. Change `Logger.level` to control which messages are printed. A selected level also includes messages of higher severity:
+
+```python
+from RS30X import Logger
+
+Logger.level = Logger.ELogLevel.INFO_  # ERROR and INFO_ messages
+Logger.level = Logger.ELogLevel.TRACE  # all messages, including detailed trace output
+```
+
+Available levels, from highest to most detailed, are `ERROR`, `WARN_`, `INFO_`, `DEBUG`, and `TRACE`. Logging is enabled by default; call `Logger.logging(False)` to disable it, or `Logger.logging(True)` to enable it again.
+
+To write a log message, call `Logger.log` with its level, a printf-style format string, and any values used by that format string:
+
+```python
+Logger.log(Logger.ELogLevel.ERROR, "failed to move servo %d", servo_id)
+```
+
+The message is printed only when logging is enabled and its level is at or above the configured threshold. Log output includes the timestamp, level, source filename, and line number.
+
 ## Moving multiple servos
 
 Pass `RS30XParameter` objects to issue a grouped move. Each parameter contains the servo ID, position, and optional time in milliseconds:

@@ -16,7 +16,7 @@ SERIAL_TIMEOUT  = 1
 class Logger:
     logging = True
     ELogLevel = enum.Enum("ELogLevel", "ERROR WARN_ INFO_ DEBUG TRACE")
-    level = ELogLevel.INFO_
+    level = ELogLevel.ERROR
 
     @classmethod
     def get_line(cls, depth=0):

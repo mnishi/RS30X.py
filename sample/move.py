@@ -5,6 +5,9 @@ import time
 sys.path.append(os.pardir)
 from RS30X import RS30XController
 from RS30X import RS30XParameter
+from RS30X import Logger
+
+Logger.level = Logger.ELogLevel.INFO_
 
 id = 1
 
