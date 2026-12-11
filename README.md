@@ -23,6 +23,8 @@ export RS30X_SERIAL_DEVICE=/dev/ttyUSB0  # Linux
 
 The library opens the port at 115200 baud, 8 data bits, no parity, one stop bit, with a one second timeout. If the variable is unset, the controller does not open a port; calls that send commands then do nothing.
 
+When using the Raspberry Pi UART at `/dev/ttyAMA0` with the SN74HC125N circuit, the library automatically controls BCM GPIO18: LOW enables the transmit buffer, and HIGH releases the bus for servo replies. Install the GPIO package with `sudo apt-get install python3-rpi.gpio`. For a different serial device with the same direction-control circuit, set `RS30X_DIRECTION_GPIO` to the BCM pin number (for example, `18`). Set `RS30X_DIRECTION_GPIO=off` to disable GPIO direction control, including the `/dev/ttyAMA0` default. Use `off` only when direction is handled elsewhere; with the documented SN74HC125N circuit, disabling this control leaves the TX buffer disabled.
+
 ## Basic movement
 
 Positions are specified in tenths of a degree (for example, `900` means 90 degrees). The optional movement time is in milliseconds. Connect the servo before running this example:

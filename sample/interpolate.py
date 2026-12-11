@@ -89,3 +89,5 @@ time.sleep(1)
 
 for id in ids:
     con.torqueOff(id)
+
+con.close()

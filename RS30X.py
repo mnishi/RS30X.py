@@ -53,15 +53,54 @@ class RS30XController:
     def __init__(self):
         self.dev = os.getenv('RS30X_SERIAL_DEVICE')
         self.ser = None
+        self.gpio = None
+        self.direction_gpio = None
         self.status = {}
         if self.dev is not None:
             self.ser = serial.Serial(self.dev, SERIAL_BAUDRATE, SERIAL_BYTESIZE, SERIAL_PARITY, SERIAL_STOPBIT, SERIAL_TIMEOUT)
 
+            direction_gpio = os.getenv('RS30X_DIRECTION_GPIO')
+            if direction_gpio is None:
+                if os.path.realpath(self.dev) == '/dev/ttyAMA0':
+                    direction_gpio = '18'
+            elif direction_gpio.strip().lower() in ('off', 'none', 'disabled'):
+                direction_gpio = None
+            if direction_gpio:
+                try:
+                    import RPi.GPIO as GPIO
+                    self.gpio = GPIO
+                    self.direction_gpio = int(direction_gpio)
+                    self.gpio.setmode(self.gpio.BCM)
+                    self.gpio.setup(self.direction_gpio, self.gpio.OUT, initial=self.gpio.HIGH)
+                except Exception:
+                    self.ser.close()
+                    self.ser = None
+                    self.gpio = None
+                    raise
+
     def __send(self, array_obj):
-        if self.ser is not None:
-            self.ser.reset_output_buffer()
-            self.ser.reset_input_buffer()
+        if self.ser is None:
+            return
+
+        self.ser.reset_output_buffer()
+        self.ser.reset_input_buffer()
+        if self.gpio is not None:
+            self.gpio.output(self.direction_gpio, self.gpio.LOW)
+        try:
             self.ser.write(array_obj.tobytes())
+            self.ser.flush()
+        finally:
+            if self.gpio is not None:
+                self.gpio.output(self.direction_gpio, self.gpio.HIGH)
+
+    def close(self):
+        if self.gpio is not None:
+            self.gpio.output(self.direction_gpio, self.gpio.HIGH)
+            self.gpio.cleanup(self.direction_gpio)
+            self.gpio = None
+        if self.ser is not None:
+            self.ser.close()
+            self.ser = None
     
     def initMemMap(self, id):
         a = RS30XController.createShortPacketHeader(id)

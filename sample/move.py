@@ -38,3 +38,4 @@ con.move(
 time.sleep(10)
 
 con.torqueOff(id)
+con.close()
