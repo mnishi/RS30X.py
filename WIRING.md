@@ -1,35 +1,38 @@
 # RS304MD Wiring Guide (Raspberry Pi and SN74HC125N)
 
-## SN74HC125N pinout and connections
+This circuit uses the UART TXD signal to enable the transmit buffer. It does not require a GPIO pin for bus direction control.
 
-The diagram shows the **top view** of the 14-pin DIP package, with the notch at the top. Pin numbers run counterclockwise from pin 1. The pin assignments follow the [Texas Instruments SN74HC125 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc125.pdf).
+## SN74HC125N connections
+
+The diagram shows the top view of the 14-pin DIP package with the notch at the top. Pin assignments follow the [Texas Instruments SN74HC125 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc125.pdf).
 
 ```text
                          notch
                        .-------.
-GPIO18 (DIR) ──────── /1OE  1  ┌─────┐ 14  VCC ───── 3.3V
-Raspberry Pi TXD ───── 1A   2  │     │ 13  /4OE ──── 3.3V
-DATA bus ───────────── 1Y   3  │     │ 12  4A ────── GND
-3.3V ───────────────── /2OE 4  │     │ 11  4Y ────── NC
-GND ────────────────── 2A   5  │     │ 10  /3OE ──── 3.3V
-NC ─────────────────── 2Y   6  │     │  9  3A ────── GND
-GND ────────────────── GND  7  └─────┘  8  3Y ────── NC
-                       '-------'
+3.3V (disable) ──────── /1OE 1 ┌─────┐ 14 VCC ─── Raspberry Pi 3.3V
+GND ─────────────────── 1A   2 │     │ 13 /4OE ── Raspberry Pi TXD (GPIO14)
+NC ──────────────────── 1Y   3 │     │ 12 4A ──── GND
+3.3V (disable) ──────── /2OE 4 │     │ 11 4Y ──── Servo DATA bus
+GND ─────────────────── 2A   5 │     │ 10 /3OE ── GND
+NC ──────────────────── 2Y   6 │     │  9 3A ──── Servo DATA bus via 100 ohm
+GND ─────────────────── GND  7 └─────┘  8 3Y ──── Raspberry Pi RXD (GPIO15)
+                       .-------.
 ```
 
-Connect Raspberry Pi RXD directly to the DATA bus, which is also connected to SN74HC125N pin 3 and the servo signal wire. The SN74HC125N buffers only the Raspberry Pi TXD output; its pin 3 output becomes high-impedance while disabled, allowing the servo to drive the shared DATA bus.
-
-| SN74HC125N pin | Signal | Connection |
+| Pin | Signal | Connection |
 | --- | --- | --- |
-| 1 (`/1OE`) | Active-low output enable | Raspberry Pi GPIO18 (DIR), with a 10 kΩ pull-up to 3.3V |
-| 2 (`1A`) | Channel 1 input | Raspberry Pi TXD (GPIO14) |
-| 3 (`1Y`) | Channel 1 output | Servo DATA and Raspberry Pi RXD (GPIO15) |
-| 7 (`GND`) | Ground | Raspberry Pi GND and common system ground |
-| 14 (`VCC`) | Supply | Raspberry Pi 3.3V |
+| 7 | GND | Raspberry Pi ground and common servo ground |
+| 8 | 3Y | Raspberry Pi RXD (GPIO15) |
+| 9 | 3A | Servo DATA bus through a 100 ohm series resistor |
+| 10 | /3OE | GND (receive buffer always enabled) |
+| 11 | 4Y | Servo DATA bus |
+| 12 | 4A | GND (transmit low level) |
+| 13 | /4OE | Raspberry Pi TXD (GPIO14) |
+| 14 | VCC | Raspberry Pi 3.3V |
 
-Set GPIO18 low to enable the TX buffer while transmitting. Set it high to place the buffer output in high-impedance mode while receiving. The pull-up keeps the buffer disabled while the Raspberry Pi starts.
+Connect a 1 kOhm pull-up from the DATA bus to 3.3V. When TXD is idle high, the transmit output is high impedance and the servo can reply on the bus. Low TXD bits enable the transmit buffer to pull the bus low; high bits are supplied by the pull-up. The 3Y receive buffer continuously passes the bus to RXD.
 
-Tie unused CMOS inputs to a defined level: connect pins 5, 9, and 12 to GND, and pins 4, 10, and 13 (`/OE`) to 3.3V to disable their channels. Leave unused outputs 6, 8, and 11 unconnected.
+Tie unused CMOS inputs to defined levels: connect pins 1 and 4 (/OE) to 3.3V to disable those channels, and pins 2 and 5 (A) to GND. Leave unused outputs 3 and 6 unconnected.
 
 ## Servo and power connections
 
@@ -39,15 +42,13 @@ External power GND ─────────────┼── Servo GND (b
 SN74HC125N pin 7 (GND) ─────────┘
 
 External regulated 4.8V ─────────── Servo VCC (red)
-DATA bus (pin 3 / Pi RXD) ───────── Servo signal (white)
+DATA bus (pins 9 and 11) ────────── Servo signal (white)
 ```
 
-Do not power the servo from the Raspberry Pi 3.3V pin. Join the external supply ground, Raspberry Pi ground, and servo ground.
+Do not power the servo from the Raspberry Pi 3.3V pin. Join external supply ground, Raspberry Pi ground, and servo ground.
 
-## Pull-up and decoupling components
+## Decoupling and signal levels
 
-- Add a 10 kΩ pull-up from the DATA bus to 3.3V to keep the line idle-high, unless the servo already provides a suitable pull-up.
-- Place a 0.1 µF bypass capacitor between SN74HC125N pin 14 (VCC) and pin 7 (GND), close to the IC.
-- The 10 kΩ pull-up on pin 1 (`/1OE`) is separate from the DATA bus pull-up.
-
-Before connecting the DATA bus directly to Raspberry Pi RXD, verify that the servo signal voltage cannot exceed the Raspberry Pi GPIO input limit. The SN74HC125N output is powered from 3.3V, but the servo may also drive the shared bus.
+- Place a 0.1 uF bypass capacitor between SN74HC125N pin 14 and pin 7, close to the IC.
+- The 1 kOhm DATA pull-up must connect to 3.3V, not the servo supply.
+- Check that the servo signal voltage stays within the Raspberry Pi RXD input limits.

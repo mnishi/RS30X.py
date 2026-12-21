@@ -53,30 +53,10 @@ class RS30XController:
     def __init__(self):
         self.dev = os.getenv('RS30X_SERIAL_DEVICE')
         self.ser = None
-        self.gpio = None
-        self.direction_gpio = None
         self.status = {}
         if self.dev is not None:
             self.ser = serial.Serial(self.dev, SERIAL_BAUDRATE, SERIAL_BYTESIZE, SERIAL_PARITY, SERIAL_STOPBIT, SERIAL_TIMEOUT)
 
-            direction_gpio = os.getenv('RS30X_DIRECTION_GPIO')
-            if direction_gpio is None:
-                if os.path.realpath(self.dev) == '/dev/ttyAMA0':
-                    direction_gpio = '18'
-            elif direction_gpio.strip().lower() in ('off', 'none', 'disabled'):
-                direction_gpio = None
-            if direction_gpio:
-                try:
-                    import RPi.GPIO as GPIO
-                    self.gpio = GPIO
-                    self.direction_gpio = int(direction_gpio)
-                    self.gpio.setmode(self.gpio.BCM)
-                    self.gpio.setup(self.direction_gpio, self.gpio.OUT, initial=self.gpio.HIGH)
-                except Exception:
-                    self.ser.close()
-                    self.ser = None
-                    self.gpio = None
-                    raise
 
     def __send(self, array_obj):
         if self.ser is None:
@@ -84,20 +64,10 @@ class RS30XController:
 
         self.ser.reset_output_buffer()
         self.ser.reset_input_buffer()
-        if self.gpio is not None:
-            self.gpio.output(self.direction_gpio, self.gpio.LOW)
-        try:
-            self.ser.write(array_obj.tobytes())
-            self.ser.flush()
-        finally:
-            if self.gpio is not None:
-                self.gpio.output(self.direction_gpio, self.gpio.HIGH)
+        self.ser.write(array_obj.tobytes())
+        self.ser.flush()
 
     def close(self):
-        if self.gpio is not None:
-            self.gpio.output(self.direction_gpio, self.gpio.HIGH)
-            self.gpio.cleanup(self.direction_gpio)
-            self.gpio = None
         if self.ser is not None:
             self.ser.close()
             self.ser = None
@@ -111,7 +81,7 @@ class RS30XController:
 
     def setReplyDelay(self, id, delay):
         a = RS30XController.createShortPacketHeader(id)
-        a.extend(array.array('B', [0x60, 0x07, 0x01, 0x01, delay]))
+        a.extend(array.array('B', [0x00, 0x07, 0x01, 0x01, delay]))
         RS30XController.appendCheckSum(a)
         Logger.log(Logger.ELogLevel.TRACE, "setReplyDelay, %s", a)
         self.__send(a)
@@ -212,21 +182,71 @@ class RS30XController:
         Logger.log(Logger.ELogLevel.TRACE, "__moveShort, id = %d, pos = %d, time = %d, packet = %s", id, pos, time, a)
         self.__send(a)
 
+    @staticmethod
+    def __read_exact(serial_port, size):
+        data = bytearray()
+        while len(data) < size:
+            chunk = serial_port.read(size - len(data))
+            if not chunk:
+                raise IOError("Timed out while reading servo reply")
+            data.extend(chunk)
+        return bytes(data)
+
+    @staticmethod
+    def __checksum(data):
+        checksum = data[2]
+        for value in data[3:]:
+            checksum ^= value
+        return checksum
+
+    def __read_status_reply(self, id):
+        expected_address = 0x2A
+        expected_length = 0x0C
+        while True:
+            first = self.__read_exact(self.ser, 1)[0]
+            if first != 0xFD:
+                continue
+            second = self.__read_exact(self.ser, 1)[0]
+            while second == 0xFD:
+                second = self.__read_exact(self.ser, 1)[0]
+            if second != 0xDF:
+                continue
+
+            header = self.__read_exact(self.ser, 5)
+            reply_id, flags, address, length, count = header[:5]
+            if length > 0:
+                body = self.__read_exact(self.ser, length + 1)
+            else:
+                body = self.__read_exact(self.ser, 1)
+            packet = bytes([0xFD, 0xDF]) + header + body
+
+            if reply_id != id or address != expected_address or length != expected_length or count != 0x01:
+                Logger.log(Logger.ELogLevel.TRACE,
+                           "Ignoring unrelated return packet: %s",
+                           array.array("B", packet))
+                continue
+            if self.__checksum(packet) != packet[-1]:
+                Logger.log(Logger.ELogLevel.WARN_,
+                           "Ignoring status reply with invalid checksum: %s",
+                           array.array("B", packet))
+                continue
+            Logger.log(Logger.ELogLevel.TRACE, "getStatusReply, %s",
+                       array.array("B", packet))
+            return packet[7:-1]
+
     def getStatus(self, id):
         a = RS30XController.createShortPacketHeader(id)
-        a.extend(array.array('B', [0x09, 0x00, 0x00, 0x01]))
+        a.extend(array.array("B", [0x0F, 0x2A, 0x0C, 0x00]))
         RS30XController.appendCheckSum(a)
         Logger.log(Logger.ELogLevel.TRACE, "getStatus, %s", a)
         self.__send(a)
-        
-        p = None
-        if self.ser is not None:
-            Logger.log(Logger.ELogLevel.TRACE, "getStatus, reading...")
-            p = self.ser.read(26)
-        else:
-            p = bytes(range(27))
-        Logger.log(Logger.ELogLevel.TRACE, "getStatusReply, %s", array.array('B', p))        
-        self.status[id] = p[7:25]
+
+        if self.ser is None:
+            self.status[id] = bytes(12)
+            return
+
+        Logger.log(Logger.ELogLevel.TRACE, "getStatus, reading...")
+        self.status[id] = self.__read_status_reply(id)
 
     def getPosition(self, id):
         return struct.unpack('<hh', self.status[id][0:4])

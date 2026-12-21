@@ -23,7 +23,7 @@ export RS30X_SERIAL_DEVICE=/dev/ttyUSB0  # Linux
 
 The library opens the port at 115200 baud, 8 data bits, no parity, one stop bit, with a one second timeout. If the variable is unset, the controller does not open a port; calls that send commands then do nothing.
 
-When using the Raspberry Pi UART at `/dev/ttyAMA0` with the SN74HC125N circuit, the library automatically controls BCM GPIO18: LOW enables the transmit buffer, and HIGH releases the bus for servo replies. Install the GPIO package with `sudo apt-get install python3-rpi.gpio`. For a different serial device with the same direction-control circuit, set `RS30X_DIRECTION_GPIO` to the BCM pin number (for example, `18`). Set `RS30X_DIRECTION_GPIO=off` to disable GPIO direction control, including the `/dev/ttyAMA0` default. Use `off` only when direction is handled elsewhere; with the documented SN74HC125N circuit, disabling this control leaves the TX buffer disabled.
+The library does not use GPIO for half-duplex direction control. With the documented SN74HC125N circuit, Raspberry Pi TXD controls the transmit buffer and the receive buffer remains connected to RXD. No Raspberry Pi GPIO package or direction-control environment variable is required.
 
 ## Basic movement
 
@@ -78,7 +78,7 @@ controller.move(
 
 ## Reading status
 
-Call `getStatus(id)` before `getPosition(id)`. `getPosition` returns a pair of signed values from the status reply:
+Call `getStatus(id)` before `getPosition(id)`. `getStatus` synchronously requests memory-map No.42 through No.53, ignores the request echo and unrelated replies, and validates the matching return packet checksum. `getPosition` returns a pair of signed 16-bit values: present position (No.42/43, in tenths of a degree) and present time (No.44/45):
 
 ```python
 controller.getStatus(1)
